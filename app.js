@@ -4,6 +4,8 @@
   const PRODUCTS = window.NEXUS_PRODUCTS || [];
   const CATEGORIES = window.NEXUS_CATEGORIES || [];
   const COUPONS = window.NEXUS_COUPONS || {};
+  const PIX_CONFIG = window.NEXUS_PIX_CONFIG || {};
+  const PIX_HELPER = window.NEXUS_PIX || null;
 
   const STORAGE_CART_KEY = "nexus_digital_cart_v1";
   const STORAGE_COUPON_KEY = "nexus_digital_coupon_v1";
@@ -20,7 +22,8 @@
     discountOnly: false,
     sortBy: "featured",
     cart: loadFromStorage(STORAGE_CART_KEY, []),
-    coupon: loadFromStorage(STORAGE_COUPON_KEY, null)
+    coupon: loadFromStorage(STORAGE_COUPON_KEY, null),
+    pendingOrder: null
   };
 
   // DOM refs
@@ -69,10 +72,22 @@
     checkoutModal: document.getElementById("checkoutModal"),
     closeCheckoutModalBtn: document.getElementById("closeCheckoutModalBtn"),
     checkoutFormView: document.getElementById("checkoutFormView"),
+    checkoutPixView: document.getElementById("checkoutPixView"),
     checkoutSuccessView: document.getElementById("checkoutSuccessView"),
     checkoutForm: document.getElementById("checkoutForm"),
     checkoutItemsCount: document.getElementById("checkoutItemsCount"),
     checkoutFinalTotal: document.getElementById("checkoutFinalTotal"),
+    pixOrderCode: document.getElementById("pixOrderCode"),
+    pixOrderAmount: document.getElementById("pixOrderAmount"),
+    pixQrContainer: document.getElementById("pixQrContainer"),
+    pixReceiverText: document.getElementById("pixReceiverText"),
+    pixKeyText: document.getElementById("pixKeyText"),
+    copyPixKeyBtn: document.getElementById("copyPixKeyBtn"),
+    pixCopyPasteInput: document.getElementById("pixCopyPasteInput"),
+    copyPixCodeBtn: document.getElementById("copyPixCodeBtn"),
+    pixWhatsappLink: document.getElementById("pixWhatsappLink"),
+    confirmPixSentBtn: document.getElementById("confirmPixSentBtn"),
+    backToCheckoutFormBtn: document.getElementById("backToCheckoutFormBtn"),
     checkoutSuccessText: document.getElementById("checkoutSuccessText"),
     purchasedDownloadsList: document.getElementById("purchasedDownloadsList"),
     finishOrderBtn: document.getElementById("finishOrderBtn"),
@@ -714,6 +729,7 @@
 
     closeCartDrawer();
     els.checkoutFormView.classList.remove("hidden");
+    els.checkoutPixView.classList.add("hidden");
     els.checkoutSuccessView.classList.add("hidden");
     els.checkoutItemsCount.textContent = String(totalQuantity);
     els.checkoutFinalTotal.textContent = formatCurrencyStrict(total);
@@ -910,14 +926,11 @@
       if (e.target === els.checkoutModal) closeCheckoutModal();
     });
 
-    els.checkoutForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = document.getElementById("buyerName").value.trim();
-      const email = document.getElementById("buyerEmail").value.trim();
-      const { items } = getCartDetails();
-      const orderCode = `NX-${Math.floor(100000 + Math.random() * 900000)}`;
+    function completeCheckoutOrder({ orderCode, name, email, items, viaPix }) {
+      els.checkoutSuccessText.textContent = viaPix
+        ? `Pedido ${orderCode} registrado para ${name} (${email}). Envie o comprovante no WhatsApp para liberação definitiva.`
+        : `Pedido ${orderCode} confirmado para ${name} (${email}).`;
 
-      els.checkoutSuccessText.textContent = `Pedido ${orderCode} confirmado para ${name} (${email}).`;
       els.purchasedDownloadsList.innerHTML = items
         .map(
           (item) => `
@@ -936,6 +949,7 @@
 
       state.cart = [];
       state.coupon = null;
+      state.pendingOrder = null;
       els.couponInput.value = "";
       els.couponFeedback.classList.add("hidden");
       persistCart();
@@ -943,7 +957,85 @@
       renderProducts();
 
       els.checkoutFormView.classList.add("hidden");
+      els.checkoutPixView.classList.add("hidden");
       els.checkoutSuccessView.classList.remove("hidden");
+    }
+
+    els.checkoutForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("buyerName").value.trim();
+      const email = document.getElementById("buyerEmail").value.trim();
+      const methodInput = els.checkoutForm.querySelector('input[name="paymentMethod"]:checked');
+      const paymentMethod = methodInput ? methodInput.value : "pix";
+      const { items, total } = getCartDetails();
+      const orderCode = `EC${Math.floor(100000 + Math.random() * 900000)}`;
+
+      if (paymentMethod === "pix" && total > 0 && PIX_HELPER && PIX_CONFIG.key) {
+        const pixPayload = PIX_HELPER.generatePixPayload({
+          key: PIX_CONFIG.key,
+          merchantName: PIX_CONFIG.merchantName,
+          merchantCity: PIX_CONFIG.merchantCity,
+          amount: total,
+          txid: orderCode
+        });
+
+        state.pendingOrder = { orderCode, name, email, items, total };
+
+        els.pixOrderCode.textContent = orderCode;
+        els.pixOrderAmount.textContent = formatCurrencyStrict(total);
+        els.pixReceiverText.textContent = `${PIX_CONFIG.merchantName} • ${PIX_CONFIG.merchantCity}`;
+        els.pixKeyText.textContent = PIX_CONFIG.key;
+        els.pixCopyPasteInput.value = pixPayload;
+        els.pixQrContainer.innerHTML = PIX_HELPER.renderQrSvg(pixPayload);
+
+        const itemsText = items.map((item) => `- ${item.quantity}x ${item.title}`).join("\n");
+        const whatsappMsg = [
+          `Olá! Acabei de fazer o pedido *${orderCode}* na Empório Cão.`,
+          `Nome: ${name}`,
+          `E-mail: ${email}`,
+          `Valor Pix: ${formatCurrencyStrict(total)}`,
+          `Itens:\n${itemsText}`,
+          `Segue o comprovante:`
+        ].join("\n");
+
+        els.pixWhatsappLink.href = `https://wa.me/${PIX_CONFIG.whatsapp}?text=${encodeURIComponent(whatsappMsg)}`;
+
+        els.checkoutFormView.classList.add("hidden");
+        els.checkoutPixView.classList.remove("hidden");
+        return;
+      }
+
+      completeCheckoutOrder({ orderCode, name, email, items, viaPix: false });
+    });
+
+    els.copyPixKeyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(PIX_CONFIG.key || "");
+        showToast("Chave Pix copiada!");
+      } catch {
+        showToast(`Chave Pix: ${PIX_CONFIG.key}`);
+      }
+    });
+
+    els.copyPixCodeBtn.addEventListener("click", async () => {
+      const code = els.pixCopyPasteInput.value;
+      try {
+        await navigator.clipboard.writeText(code);
+        showToast("Código Pix Copia e Cola copiado!");
+      } catch {
+        els.pixCopyPasteInput.select();
+        showToast("Código selecionado — pressione Ctrl+C.");
+      }
+    });
+
+    els.backToCheckoutFormBtn.addEventListener("click", () => {
+      els.checkoutPixView.classList.add("hidden");
+      els.checkoutFormView.classList.remove("hidden");
+    });
+
+    els.confirmPixSentBtn.addEventListener("click", () => {
+      if (!state.pendingOrder) return;
+      completeCheckoutOrder({ ...state.pendingOrder, viaPix: true });
     });
 
     els.purchasedDownloadsList.addEventListener("click", (e) => {

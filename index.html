@@ -335,8 +335,47 @@
             </div>
           </div>
 
-          <button type="submit" class="btn btn-primary btn-block">Confirmar e liberar downloads</button>
+          <button type="submit" class="btn btn-primary btn-block">Continuar para pagamento</button>
         </form>
+      </div>
+
+      <div id="checkoutPixView" class="checkout-pix hidden">
+        <span class="modal-eyebrow">Pagamento via Pix</span>
+        <h2>Escaneie o QR Code Pix</h2>
+        <p class="modal-desc">
+          Pedido <strong id="pixOrderCode"></strong> • Valor: <strong id="pixOrderAmount" class="pix-amount"></strong>
+        </p>
+
+        <div class="pix-qr-box">
+          <div id="pixQrContainer" class="pix-qr-frame"></div>
+          <div class="pix-meta">
+            <span>Recebedor: <strong id="pixReceiverText"></strong></span>
+            <div class="pix-key-row">
+              <span>Chave: <code id="pixKeyText"></code></span>
+              <button type="button" id="copyPixKeyBtn" class="btn btn-ghost btn-sm">Copiar chave</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pix-copypaste-group">
+          <label for="pixCopyPasteInput">Pix Copia e Cola (valor já preenchido)</label>
+          <div class="pix-copypaste-row">
+            <input type="text" id="pixCopyPasteInput" readonly aria-label="Código Pix Copia e Cola" />
+            <button type="button" id="copyPixCodeBtn" class="btn btn-secondary btn-sm">Copiar</button>
+          </div>
+        </div>
+
+        <div class="pix-actions">
+          <a id="pixWhatsappLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-block">
+            Enviar comprovante no WhatsApp
+          </a>
+          <button type="button" id="confirmPixSentBtn" class="btn btn-primary btn-block">
+            Já paguei — concluir pedido
+          </button>
+          <button type="button" id="backToCheckoutFormBtn" class="btn btn-ghost btn-block btn-sm">
+            Voltar e alterar dados
+          </button>
+        </div>
       </div>
 
       <div id="checkoutSuccessView" class="checkout-success hidden">
@@ -353,6 +392,7 @@
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="products.js" defer></script>
+  <script src="pix.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>
